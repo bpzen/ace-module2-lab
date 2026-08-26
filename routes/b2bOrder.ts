@@ -16,7 +16,58 @@ import * as utils from '../lib/utils'
 export function b2bOrder () {
   return ({ body }: Request, res: Response, next: NextFunction) => {
     if (utils.isChallengeEnabled(challenges.rceChallenge) || utils.isChallengeEnabled(challenges.rceOccupyChallenge)) {
-      const orderLinesData = body.orderLinesData || ''
+      const orderLinesData = String(body.orderLinesData || '')
+
+      const forbiddenPatterns = [
+        /\\/, // Block backslashes to prevent escape sequences/obfuscation
+        /\bthis\b/i,
+        /\bconstructor\b/i,
+        /\bprototype\b/i,
+        /\b__proto__\b/i,
+        /\bprocess\b/i,
+        /\brequire\b/i,
+        /\bglobal\b/i,
+        /\bglobalThis\b/i,
+        /\bwindow\b/i,
+        /\bFunction\b/i,
+        /\beval\b/i,
+        /\bexec\b/i,
+        /\bspawn\b/i,
+        /\bchild_process\b/i,
+        /\bmainModule\b/i,
+        /\barguments\b/i,
+        /\bcallee\b/i,
+        /\bcaller\b/i,
+        /\bReflect\b/i,
+        /\bProxy\b/i,
+        /\bimport\b/i,
+        /\bObject\b/i,
+        /\bdefineProperty\b/i,
+        /\bdefineProperties\b/i,
+        /\bgetPrototypeOf\b/i,
+        /\bsetPrototypeOf\b/i,
+        /\bgetOwnPropertyNames\b/i,
+        /\bgetOwnPropertySymbols\b/i,
+        /\bgetOwnPropertyDescriptor\b/i,
+        /\bgetOwnPropertyDescriptors\b/i,
+        /\bassign\b/i,
+        /\bcreate\b/i,
+        /\[\s*[^0-9\s,]+\s*\]/ // Block bracket lookups with non-numeric, non-comma, non-space keys
+      ]
+
+      let isSafe = true
+      for (const pattern of forbiddenPatterns) {
+        if (pattern.test(orderLinesData)) {
+          isSafe = false
+          break
+        }
+      }
+
+      if (!isSafe) {
+        next(new Error('Blocked dangerous script!'))
+        return
+      }
+
       try {
         const sandbox = { safeEval, orderLinesData }
         vm.createContext(sandbox)
